@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hermes Agent 记忆系统完全指南</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f7f6f3;
+            --bg-tertiary: #f1f1ef;
+            --text-primary: #37352f;
+            --text-secondary: #6b6b6b;
+            --text-muted: #9ca3af;
+            --border-color: #e3e2e0;
+            --accent-color: #2eaadc;
+            --accent-hover: #1e9ad0;
+            --callout-bg: #f7f6f3;
+            --callout-border: #e3e2e0;
+            --code-bg: #f7f6f3;
+            --sidebar-width: 280px;
+            --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.05);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+            color: var(--text-primary);
+            background: var(--bg-primary);
+            line-height: 1.6;
+            font-size: 15px;
+            -webkit-font-smoothing: antialiased;
+        }
+        .app { display: flex; min-height: 100vh; }
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            overflow-y: auto;
+            padding: 24px 16px;
+            z-index: 100;
+            transition: transform 0.3s ease;
+        }
+        .sidebar-header { padding: 0 8px 16px; border-bottom: 1px solid var(--border-color); margin-bottom: 16px; }
+        .sidebar-title { font-size: 14px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+        .sidebar-nav { list-style: none; }
+        .sidebar-nav li { margin: 2px 0; }
+        .sidebar-nav a {
+            display: block; padding: 6px 8px; border-radius: 4px;
+            color: var(--text-secondary); text-decoration: none; font-size: 14px;
+            transition: all 0.15s ease;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .sidebar-nav a:hover { background: rgba(0,0,0,0.04); color: var(--text-primary); }
+        .sidebar-nav a.active { background: rgba(46,170,220,0.1); color: var(--accent-color); font-weight: 500; }
+        .sidebar-nav .h1 { padding-left: 8px; font-weight: 500; }
+        .sidebar-nav .h2 { padding-left: 20px; font-size: 13px; }
+        .sidebar-nav .h3 { padding-left: 32px; font-size: 12px; }
+
+        .menu-toggle {
+            display: none; position: fixed; top: 12px; left: 12px; z-index: 200;
+            background: var(--bg-primary); border: 1px solid var(--border-color);
+            border-radius: 6px; padding: 8px 10px; cursor: pointer; box-shadow: var(--shadow-sm);
+        }
+        .menu-toggle svg { width: 18px; height: 18px; stroke: var(--text-primary); }
+
+        .main { margin-left: var(--sidebar-width); flex: 1; min-width: 0; }
+        .content { max-width: 900px; margin: 0 auto; padding: 60px 48px 120px; }
+
+        h1 { font-size: 40px; font-weight: 700; line-height: 1.2; margin-bottom: 8px; letter-spacing: -0.02em; }
+        h2 { font-size: 28px; font-weight: 600; line-height: 1.3; margin-top: 48px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color); letter-spacing: -0.01em; }
+        h3 { font-size: 20px; font-weight: 600; line-height: 1.4; margin-top: 32px; margin-bottom: 12px; }
+        h4 { font-size: 16px; font-weight: 600; margin-top: 24px; margin-bottom: 8px; }
+        p { margin-bottom: 12px; line-height: 1.7; }
+        a { color: var(--accent-color); text-decoration: none; border-bottom: 1px solid transparent; transition: border-color 0.15s; }
+        a:hover { border-bottom-color: var(--accent-color); }
+
+        .page-icon { font-size: 64px; margin-bottom: 16px; }
+        .meta { display: flex; align-items: center; gap: 16px; color: var(--text-muted); font-size: 14px; margin-bottom: 32px; flex-wrap: wrap; }
+        .meta span { display: flex; align-items: center; gap: 6px; }
+
+        .callout {
+            background: var(--callout-bg); border: 1px solid var(--callout-border);
+            border-radius: 8px; padding: 16px 20px; margin: 20px 0;
+            display: flex; gap: 12px; align-items: flex-start;
+        }
+        .callout-icon { font-size: 20px; line-height: 1; flex-shrink: 0; margin-top: 2px; }
+        .callout-content { flex: 1; }
+        .callout-content p:last-child { margin-bottom: 0; }
+        .callout-info { background: #f0f9ff; border-color: #bae6fd; }
+        .callout-warn { background: #fffbeb; border-color: #fcd34d; }
+        .callout-success { background: #f0fdf4; border-color: #86efac; }
+        .callout-purple { background: #faf5ff; border-color: #d8b4fe; }
+
+        .table-wrapper { overflow-x: auto; margin: 20px 0; border: 1px solid var(--border-color); border-radius: 8px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th {
+            background: var(--bg-secondary); font-weight: 600; text-align: left;
+            padding: 10px 14px; border-bottom: 1px solid var(--border-color);
+            color: var(--text-secondary); font-size: 13px;
+            text-transform: uppercase; letter-spacing: 0.3px;
+        }
+        td { padding: 10px 14px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+        tr:last-child td { border-bottom: none; }
+        tr:hover td { background: var(--bg-secondary); }
+
+        code {
+            font-family: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas, monospace;
+            font-size: 13px; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; color: #eb5757;
+        }
+        pre { background: var(--code-bg); border: 1px solid var(--border-color); border-radius: 8px; padding: 16px 20px; overflow-x: auto; margin: 16px 0; }
+        pre code { background: none; padding: 0; color: var(--text-primary); font-size: 13px; line-height: 1.6; }
+
+        ul, ol { margin: 12px 0; padding-left: 24px; }
+        li { margin: 6px 0; line-height: 1.7; }
+
+        .pill { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; background: var(--bg-tertiary); color: var(--text-secondary); margin: 0 4px 4px 0; }
+        .pill-blue { background: #eff6ff; color: #2563eb; }
+        .pill-green { background: #f0fdf4; color: #16a34a; }
+        .pill-purple { background: #faf5ff; color: #9333ea; }
+        .pill-orange { background: #fff7ed; color: #ea580c; }
+        .pill-red { background: #fef2f2; color: #dc2626; }
+
+        hr { border: none; height: 1px; background: var(--border-color); margin: 32px 0; }
+
+        .mermaid-container {
+            background: var(--bg-secondary); border: 1px solid var(--border-color);
+            border-radius: 12px; padding: 24px; margin: 24px 0; overflow-x: auto;
+        }
+        .mermaid { display: flex; justify-content: center; }
+        .mermaid svg { max-width: 100%; height: auto; }
+        .mermaid-caption { text-align: center; font-size: 13px; color: var(--text-muted); margin-top: 12px; }
+
+        .analogy-box {
+            background: linear-gradient(135deg, #f0f9ff 0%, #faf5ff 100%);
+            border: 1px solid #bae6fd; border-radius: 12px; padding: 20px 24px; margin: 20px 0;
+        }
+        .analogy-box h4 { margin-top: 0; color: #1e40af; }
+
+        .conversation-flow {
+            background: var(--bg-secondary); border-left: 3px solid var(--accent-color);
+            padding: 16px 20px; margin: 16px 0; border-radius: 0 8px 8px 0;
+        }
+        .conversation-flow .user-q { font-weight: 600; color: var(--text-primary); margin-bottom: 8px; }
+        .conversation-flow .ai-a { color: var(--text-secondary); line-height: 1.7; }
+
+        @media (max-width: 900px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.open { transform: translateX(0); }
+            .main { margin-left: 0; }
+            .content { padding: 60px 24px 80px; }
+            .menu-toggle { display: block; }
+            h1 { font-size: 32px; } h2 { font-size: 24px; }
+        }
+        html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+        .backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.3); z-index: 99; }
+        .backdrop.show { display: block; }
+    </style>
+</head>
+<body>
+    <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Toggle menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+    </button>
+    <div class="backdrop" onclick="toggleSidebar()"></div>
+
+    <div class="app">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header"><div class="sidebar-title">目录</div></div>
+            <ul class="sidebar-nav">
+                <li><a href="#overview" class="h1 active">概览</a></li>
+                <li><a href="#dual-surface" class="h1">双表面架构</a></li>
+                <li><a href="#builtin" class="h1">内置记忆</a></li>
+                <li><a href="#external" class="h1">外部记忆提供商</a></li>
+                <li><a href="#external-concept" class="h2">核心概念</a></li>
+                <li><a href="#provider-list" class="h2">8 个提供商详解</a></li>
+                <li><a href="#provider-abc" class="h2">MemoryProvider ABC</a></li>
+                <li><a href="#memory-manager" class="h2">MemoryManager</a></li>
+                <li><a href="#lifecycle" class="h1">记忆生命周期</a></li>
+                <li><a href="#init" class="h2">初始化</a></li>
+                <li><a href="#per-turn" class="h2">每轮同步</a></li>
+                <li><a href="#background-review" class="h2">背景审查</a></li>
+                <li><a href="#curator" class="h2">策展系统</a></li>
+                <li><a href="#compression" class="h1">上下文压缩</a></li>
+                <li><a href="#session-search" class="h1">会话搜索</a></li>
+                <li><a href="#security" class="h1">安全机制</a></li>
+                <li><a href="#performance" class="h1">性能与成本</a></li>
+                <li><a href="#pollution" class="h1">FAQ：语义污染</a></li>
+                <li><a href="#config" class="h1">配置参考</a></li>
+            </ul>
+        </aside>
+
+        <main class="main">
+            <div class="content">
+                <div class="page-icon">🧠</div>
+                <h1>Hermes Agent 记忆系统完全指南</h1>
+                <div class="meta">
+                    <span>📝 由 Kimi Code 整理</span>
+                    <span>📅 2026-05-21</span>
+                    <span>🏷️ v0.14.0</span>
+                    <span>🔗 含联网搜索结果</span>
+                </div>
+
+                <div class="callout callout-info">
+                    <div class="callout-icon">💡</div>
+                    <div class="callout-content">
+                        <p>本文是对 <code>memory-architecture.html</code>、<code>external-memory-providers-explained.html</code> 和 <code>conversation-summary-memory-providers.html</code> 三份文档的合并与精简，覆盖 Hermes Agent 记忆系统的<strong>技术架构</strong>、<strong>通俗解释</strong>、<strong>性能数据</strong>和<strong>常见问题</strong>。</p>
+                    </div>
+                </div>
+
+                <hr>
+
+                <h2 id="overview">概览</h2>
+                <p>Hermes Agent 的记忆系统采用<strong>双表面架构</strong>：</p>
+                <ul>
+                    <li><strong>内置记忆</strong>：本地文件（<code>MEMORY.md</code> + <code>USER.md</code>），轻量、离线、前缀缓存友好</li>
+                    <li><strong>外部记忆提供商</strong>：可选插件（Honcho、Mem0、Hindsight 等），提供深度跨会话建模、语义搜索、自动事实提取</li>
+                </ul>
+                <p>两者通过 <code>MemoryManager</code> 统一编排，在对话循环中协同工作。外部提供商是<strong>叠加</strong>而非替代内置记忆。</p>
+
+                <div class="mermaid-container">
+                    <div class="mermaid">
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#ffffff', 'primaryTextColor': '#37352f', 'primaryBorderColor': '#e3e2e0', 'lineColor': '#9ca3af', 'secondaryColor': '#f7f6f3', 'tertiaryColor': '#f0f9ff', 'fontFamily': '-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, PingFang SC, Microsoft YaHei, sans-serif'}}}%%
+flowchart TB
+    subgraph User["用户"]
+        U[输入消息]
+    end
+    subgraph Agent["AIAgent (run_agent.py)"]
+        SP[System Prompt 组装]
+        CL[对话循环]
+        BM[内置 MemoryStore]
+        MM[MemoryManager]
+    end
+    subgraph Builtin["内置记忆"]
+        M1[MEMORY.md]
+        M2[USER.md]
+    end
+    subgraph External["外部记忆提供商（仅一个）"]
+        P1[Honcho]
+        P2[Mem0]
+        P3[Hindsight]
+        P4[...]
+    end
+    subgraph Tools["记忆工具"]
+        T1[memory add/replace/remove]
+        T2[honcho_search]
+        T3[mem0_profile]
+        T4[hindsight_recall]
+    end
+    subgraph Learning["学习系统"]
+        BR[背景审查<br/>每 N 轮]
+        CU[策展系统<br/>~7 天周期]
+    end
+    U --> CL
+    SP --> CL
+    BM --> SP
+    MM --> SP
+    MM --> CL
+    M1 --> BM
+    M2 --> BM
+    P1 --> MM
+    P2 --> MM
+    P3 --> MM
+    P4 --> MM
+    CL --> T1
+    CL --> T2
+    CL --> T3
+    CL --> T4
+    T1 --> BM
+    T2 --> P1
+    T3 --> P2
+    T4 --> P3
+    CL --> BR
+    BR --> BM
+    BR --> Learning
+    CU --> Learning
+    style Builtin fill:#f0fdf4,stroke:#16a34a,stroke-width:2px
+    style External fill:#eff6ff,stroke:#2563eb,stroke-width:2px
+    style Learning fill:#fff7ed,stroke:#ea580c,stroke-width:1px
+    style Agent fill:#faf5ff,stroke:#9333ea,stroke-width:1px
+                    </div>
+                    <div class="mermaid-caption">图 1：记忆系统架构全景</div>
+                </div>
+
+                <hr>
+
+                <h2 id="dual-surface">双表面架构</h2>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>维度</th><th>内置记忆</th><th>外部记忆提供商</th></tr>
+                        <tr><td>存储位置</td><td><code>~/.hermes/memories/</code> 下两个文本文件</td><td>云端 API 或本地数据库</td></tr>
+                        <tr><td>数据量</td><td>有界（~2,200 / ~1,375 字符）</td><td>理论上无界</td></tr>
+                        <tr><td>注入位置</td><td>系统提示 Volatile 层</td><td>用户消息中的 <code>&lt;memory-context&gt;</code> 围栏块</td></tr>
+                        <tr><td>前缀缓存</td><td>✅ 快照模式，会话内不变</td><td>⚠️ 每轮动态注入用户消息</td></tr>
+                        <tr><td>插件化</td><td>❌ 核心内置</td><td>✅ 可插拔，一次仅激活一个</td></tr>
+                        <tr><td>工具暴露</td><td><code>memory</code> 工具（add/replace/remove）</td><td>提供商自定义工具（2–10 个不等）</td></tr>
+                        <tr><td>成本</td><td>零额外成本</td><td>部分免费，部分付费</td></tr>
+                        <tr><td>离线可用</td><td>✅ 完全离线</td><td>取决于提供商</td></tr>
+                    </table>
+                </div>
+
+                <hr>
+
+                <h2 id="builtin">内置记忆</h2>
+                <p>内置记忆使用两个纯文本文件，位于 <code>~/.hermes/memories/</code>：</p>
+                <ul>
+                    <li><strong>MEMORY.md</strong> — Agent 的个人笔记（环境事实、项目惯例、工具技巧），字符上限 ~2,200</li>
+                    <li><strong>USER.md</strong> — 用户画像（偏好、风格、期望），字符上限 ~1,375</li>
+                </ul>
+                <p>条目以 <code>§</code>（节符号）分隔。<code>MemoryStore</code> 类负责读写，采用<strong>冻结快照模式</strong>：会话启动时捕获快照，整个会话期间系统提示使用快照而非实时状态，确保前缀缓存命中。</p>
+
+                <div class="callout callout-warn">
+                    <div class="callout-icon">🔒</div>
+                    <div class="callout-content">
+                        <p><strong>冻结快照模式：</strong>mid-session 的 <code>memory add</code> 会立即更新磁盘文件，但系统提示中的内存快照只在<strong>新会话启动</strong>或<strong>上下文压缩后</strong>刷新。这是为了保持前缀缓存稳定，降低 API 成本。</p>
+                    </div>
+                </div>
+
+                <h3>工具接口</h3>
+                <p>内置记忆通过 <code>memory</code> 工具暴露，属于 <code>_AGENT_LOOP_TOOLS</code>（在 <code>run_agent.py</code> 层面拦截）：</p>
+                <pre><code>{
+  "name": "memory",
+  "parameters": {
+    "action": "add" | "replace" | "remove",
+    "target": "memory" | "user",
+    "content": "...",
+    "old_text": "..."
+  }
+}</code></pre>
+
+                <hr>
+
+                <h2 id="external">外部记忆提供商</h2>
+
+                <h3 id="external-concept">核心概念</h3>
+                <div class="analogy-box">
+                    <h4>📚 一句话定义</h4>
+                    <p>外部记忆提供商是一个<strong>独立的智能记忆后端服务</strong>（云端 API 或本地数据库），它<strong>自动</strong>从对话中提取、组织、检索记忆，为 Agent 提供比内置"小本子"更强大、更深度的长期记忆能力。</p>
+                </div>
+
+                <h3>人类记忆类比</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>Hermes 组件</th><th>人类类比</th><th>特点</th></tr>
+                        <tr><td>内置记忆</td><td>口袋里的<strong>小笔记本</strong></td><td>随手记、自己管理、容量有限、随时翻阅</td></tr>
+                        <tr><td>外部记忆提供商</td><td><strong>私人秘书团队</strong></td><td>旁听对话、自动整理档案、主动递上资料</td></tr>
+                        <tr><td>会话搜索</td><td>翻阅过去的<strong>完整聊天记录</strong></td><td>按关键词找某句话，返回原始上下文</td></tr>
+                        <tr><td>背景审查</td><td>每晚睡前<strong>复盘今天学到的</strong></td><td>思考"有什么值得记住的？"然后整理进笔记</td></tr>
+                    </table>
+                </div>
+
+                <h3>为什么需要外部记忆？</h3>
+                <p>内置记忆有三个硬瓶颈：</p>
+                <ol>
+                    <li><strong>容量太小</strong> — ~3,600 字符写不下复杂用户画像</li>
+                    <li><strong>没有搜索能力</strong> — 全文注入，每轮都付 token 钱，模型注意力被稀释</li>
+                    <li><strong>需要 Agent 手动管理</strong> — 依赖 <code>memory add</code>，容易遗漏</li>
+                </ol>
+
+                <h3>工作机制：四轮驱动</h3>
+                <ol>
+                    <li><strong>预取（Prefetch）</strong> — 根据用户消息从记忆库召回相关上下文</li>
+                    <li><strong>注入（Inject）</strong> — 将召回内容包装在 <code>&lt;memory-context&gt;</code> 围栏中，追加到当前用户消息</li>
+                    <li><strong>同步（Sync）</strong> — 对话结束后，将完整一轮发送给提供商，自动提取关键事实</li>
+                    <li><strong>预热（Queue Prefetch）</strong> — 后台线程提前为下一轮搜索记忆，实现零延迟</li>
+                </ol>
+
+                <div class="mermaid-container">
+                    <div class="mermaid">
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#ffffff', 'primaryTextColor': '#37352f', 'primaryBorderColor': '#e3e2e0', 'lineColor': '#9ca3af', 'secondaryColor': '#f7f6f3', 'tertiaryColor': '#f0f9ff', 'fontFamily': '-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, PingFang SC, Microsoft YaHei, sans-serif'}}}%%
+sequenceDiagram
+    actor User
+    participant Agent as AIAgent
+    participant MM as MemoryManager
+    participant Provider as 外部记忆提供商
+    User->>Agent: "帮我写一个 Python 脚本"
+    Agent->>MM: prefetch_all("帮我写一个 Python 脚本")
+    MM->>Provider: prefetch(query)
+    Provider-->>MM: 返回相关记忆
+    Agent->>Agent: 将记忆注入用户消息
+    Agent->>Agent: LLM API 调用
+    Agent-->>User: "好的，基于你之前的ML经验..."
+    Agent->>MM: sync_all(user, assistant)
+    MM->>Provider: sync_turn(用户消息, Agent回复)
+    Provider->>Provider: 后台LLM提取事实
+    MM->>Provider: queue_prefetch(下一话题)
+    Provider->>Provider: 后台预热搜索
+                    </div>
+                    <div class="mermaid-caption">图 2：外部记忆提供商在单轮对话中的流程</div>
+                </div>
+
+                <div class="callout callout-success">
+                    <div class="callout-icon">⚡</div>
+                    <div class="callout-content">
+                        <p><strong>异步架构：</strong>sync 和 queue_prefetch 都在后台线程执行，Agent 不会因为"等记忆写入"而卡顿。如果后端暂时不可用，对话继续，只是那轮记忆丢失（best-effort 语义）。<strong>中断保护：</strong>如果一轮被用户打断，sync 会被跳过，防止不完整思考污染长期记忆。</p>
+                    </div>
+                </div>
+
+                <h3 id="provider-list">8 个内置提供商详解</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>提供商</th><th>工具数</th><th>核心特点</th><th>成本</th><th>存储</th></tr>
+                        <tr><td><strong>Honcho</strong></td><td>5</td><td>辩证式用户建模，双层上下文注入，多轮深度推理</td><td>~$1/月</td><td>云端/自托管</td></tr>
+                        <tr><td><strong>Mem0</strong></td><td>3</td><td>服务端 LLM 自动提取，零延迟预取，断路器机制</td><td>免费-$99/月</td><td>云端</td></tr>
+                        <tr><td><strong>Hindsight</strong></td><td>3</td><td>知识图谱 + 实体解析 + reflect 综合；LongMemEval 91.4%</td><td>免费（本地）</td><td>本地/云端</td></tr>
+                        <tr><td><strong>Supermemory</strong></td><td>4</td><td>容器化组织，自动回忆 + 自动捕获，多容器支持</td><td>付费</td><td>云端</td></tr>
+                        <tr><td><strong>RetainDB</strong></td><td>10</td><td>混合搜索（向量+BM25+重排序），SQLite 写后队列</td><td>$20/月</td><td>本地+云</td></tr>
+                        <tr><td><strong>OpenViking</strong></td><td>5</td><td>L0/L1/L2 三级分层加载，节省 80-90% token</td><td>免费</td><td>自托管</td></tr>
+                        <tr><td><strong>Holographic</strong></td><td>2</td><td>HRR 全息代数 + 信任评分，零 API Key，零依赖</td><td>免费</td><td>本地 SQLite</td></tr>
+                        <tr><td><strong>ByteRover</strong></td><td>3</td><td>Markdown 知识树，人类可读可编辑</td><td>免费/付费</td><td>本地/云端</td></tr>
+                    </table>
+                </div>
+
+                <h3>选型速查</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>需求</th><th>推荐</th></tr>
+                        <tr><td>刚上手，快速体验</td><td><strong>Mem0</strong> — 30 秒 setup，有免费 tier</td></tr>
+                        <tr><td>最高召回精度</td><td><strong>Hindsight</strong> — LongMemEval 91.4%，知识图谱</td></tr>
+                        <tr><td>完全离线 / 零依赖</td><td><strong>Holographic</strong> — 纯 SQLite，无额外 pip</td></tr>
+                        <tr><td>Token 成本极度敏感</td><td><strong>OpenViking</strong> — L0/L1/L2 分层</td></tr>
+                        <tr><td>深度理解用户行为</td><td><strong>Honcho</strong> — 辩证式用户建模</td></tr>
+                        <tr><td>人类可读可编辑</td><td><strong>ByteRover</strong> — Markdown 知识树</td></tr>
+                        <tr><td>多项目/多容器隔离</td><td><strong>Supermemory</strong> — 容器化</td></tr>
+                        <tr><td>企业级混合检索</td><td><strong>RetainDB</strong> — 向量+BM25+重排序</td></tr>
+                        <tr><td>怕话题漂移 / 语义污染</td><td><strong>Hindsight</strong> > RetainDB > Holographic</td></tr>
+                    </table>
+                </div>
+
+                <h3 id="provider-abc">MemoryProvider ABC</h3>
+                <p>所有外部提供商必须实现 <code>agent/memory_provider.py</code> 定义的抽象基类。</p>
+                <h4>必须实现</h4>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>方法</th><th>调用时机</th><th>职责</th></tr>
+                        <tr><td><code>name</code></td><td>—</td><td>标识符，如 <code>"honcho"</code></td></tr>
+                        <tr><td><code>is_available()</code></td><td>加载时</td><td>检查配置/凭据，不发起网络请求</td></tr>
+                        <tr><td><code>initialize(session_id, **kwargs)</code></td><td>会话启动</td><td>一次性初始化</td></tr>
+                        <tr><td><code>get_tool_schemas()</code></td><td>初始化后</td><td>返回 OpenAI 格式工具 schema</td></tr>
+                        <tr><td><code>handle_tool_call(tool_name, args, **kwargs)</code></td><td>模型调用时</td><td>分发工具调用，返回 JSON</td></tr>
+                        <tr><td><code>system_prompt_block()</code></td><td>组装系统提示</td><td>返回静态文本注入系统提示</td></tr>
+                        <tr><td><code>prefetch(query, session_id)</code></td><td>每轮 API 调用前</td><td>同步召回相关上下文（应快速）</td></tr>
+                        <tr><td><code>queue_prefetch(query, session_id)</code></td><td>每轮结束后</td><td>为下一轮预热后台召回</td></tr>
+                        <tr><td><code>sync_turn(user, assistant, session_id)</code></td><td>每轮结束后</td><td>持久化已完成的一轮对话</td></tr>
+                        <tr><td><code>shutdown()</code></td><td>会话结束</td><td>清理资源</td></tr>
+                    </table>
+                </div>
+                <h4>可选钩子</h4>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>方法</th><th>调用时机</th></tr>
+                        <tr><td><code>on_turn_start(turn, message, ...)</code></td><td>每轮开始</td></tr>
+                        <tr><td><code>on_session_end(messages)</code></td><td>真实会话结束</td></tr>
+                        <tr><td><code>on_session_switch(new_id, ...)</code></td><td>会话切换（/resume /new /reset）</td></tr>
+                        <tr><td><code>on_pre_compress(messages)</code></td><td>上下文压缩前</td></tr>
+                        <tr><td><code>on_memory_write(action, target, content, metadata)</code></td><td>内置记忆写入时</td></tr>
+                        <tr><td><code>on_delegation(task, result, ...)</code></td><td>子代理完成时</td></tr>
+                    </table>
+                </div>
+
+                <h3 id="memory-manager">MemoryManager 编排器</h3>
+                <p><code>agent/memory_manager.py</code> 是 <code>run_agent.py</code> 与外部提供商之间的唯一集成点。</p>
+                <div class="callout callout-warn">
+                    <div class="callout-icon">📌</div>
+                    <div class="callout-content">
+                        <p><strong>关键约束：仅允许一个外部提供商同时激活。</strong> 防止工具 schema 膨胀、后端冲突和成本失控。内置提供商（<code>name == "builtin"</code>）始终被接受。</p>
+                    </div>
+                </div>
+                <p>核心方法是各生命周期钩子的<strong>扇出（fan-out）</strong>：所有方法都包裹在 <code>try/except</code> 中，单个提供商失败不会阻塞其他提供商。</p>
+                <h4>上下文围栏与流式安全</h4>
+                <ul>
+                    <li><code>sanitize_context(text)</code> — 剥离 <code>&lt;memory-context&gt;</code> 标签和系统注释</li>
+                    <li><code>StreamingContextScrubber</code> — 状态机驱动的流式清理器，处理跨 chunk 边界的标签，防止记忆上下文泄露到 UI</li>
+                    <li><code>build_memory_context_block(raw)</code> — 包装为带系统注释的围栏块："The following is recalled memory context, NOT new user input."</li>
+                </ul>
+
+                <hr>
+
+                <h2 id="lifecycle">记忆生命周期</h2>
+
+                <h3 id="init">初始化阶段</h3>
+                <p>在 <code>agent/agent_init.py</code> 中完成：</p>
+                <ol>
+                    <li>读取 <code>config.yaml</code> <code>memory</code> 段</li>
+                    <li>创建 <code>MemoryStore</code>，加载 <code>MEMORY.md</code> / <code>USER.md</code>，捕获<strong>冻结快照</strong></li>
+                    <li>如果配置了 <code>memory.provider</code>，加载对应插件，<code>initialize_all()</code>，注入提供商工具 schemas</li>
+                    <li>初始化 Nudge 计数器（<code>_turns_since_memory = 0</code>）</li>
+                </ol>
+
+                <h3 id="per-turn">每轮同步</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>阶段</th><th>调用</th><th>说明</th></tr>
+                        <tr><td>轮次开始</td><td><code>on_turn_start()</code></td><td>通知提供商新一轮开始</td></tr>
+                        <tr><td>预取</td><td><code>prefetch_all(query)</code></td><td>根据原始用户消息召回相关上下文，缓存到 <code>_ext_prefetch_cache</code></td></tr>
+                        <tr><td>API 调用</td><td>注入用户消息</td><td>将缓存的预取内容包装为 <code>&lt;memory-context&gt;</code> 围栏，追加到当前用户消息</td></tr>
+                        <tr><td>轮次结束</td><td><code>sync_all(user, assistant)</code></td><td>将完整一轮同步到外部提供商</td></tr>
+                        <tr><td>预热</td><td><code>queue_prefetch_all(query)</code></td><td>为下一轮启动后台召回预热</td></tr>
+                    </table>
+                </div>
+
+                <h3 id="background-review">背景审查（Background Review）— 学习循环</h3>
+                <p>每 <code>memory.nudge_interval</code> 轮（默认 10 轮），Agent 触发<strong>背景自我审查</strong>：</p>
+                <ul>
+                    <li>在<strong>守护线程</strong>中运行，不阻塞主对话</li>
+                    <li>Fork 一个 <code>AIAgent</code>，<code>skip_memory=True</code>，共享父级的 <code>_memory_store</code></li>
+                    <li>工具白名单限制为仅 <code>memory</code> 和 <code>skill</code> 工具</li>
+                    <li>使用与父代理<strong>完全相同的缓存系统提示</strong>，确保前缀缓存命中</li>
+                    <li>运行三种提示之一：<code>_MEMORY_REVIEW_PROMPT</code>、<code>_SKILL_REVIEW_PROMPT</code>、<code>_COMBINED_REVIEW_PROMPT</code></li>
+                </ul>
+
+                <h3 id="curator">策展系统（Curator）— 长期维护</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>属性</th><th>值</th></tr>
+                        <tr><td>触发条件</td><td>Agent 空闲 + 距上次策展 <code>interval_hours</code>（默认 7 天）</td></tr>
+                        <tr><td>自动转换</td><td>30 天未更新 → stale；90 天 → archive</td></tr>
+                        <tr><td>LLM 审查</td><td>Fork AIAgent，执行 umbrella-building：合并狭窄技能为类别级 umbrella skills</td></tr>
+                        <tr><td>操作范围</td><td>仅 touching agent-created 技能；从不删除，只归档；pinned 技能免疫</td></tr>
+                        <tr><td>报告输出</td><td><code>~/.hermes/logs/curator/{YYYYMMDD-HHMMSS}/run.json</code> + <code>REPORT.md</code></td></tr>
+                    </table>
+                </div>
+
+                <hr>
+
+                <h2 id="compression">上下文压缩与记忆协调</h2>
+                <p>当对话超过 token 预算时，<code>ContextCompressor</code> 压缩中间轮次，同时与记忆系统协调：</p>
+                <ol>
+                    <li><code>on_pre_compress(messages)</code> — 给提供商最后一次机会从即将丢弃的消息中提取洞察</li>
+                    <li><code>commit_memory_session()</code> — 通知提供商会话 ID 旋转（因压缩产生新 session），但不 teardown</li>
+                    <li><code>on_session_switch()</code> — 处理 <code>/resume</code>、<code>/new</code>、<code>/branch</code>、<code>/reset</code> 等命令导致的切换</li>
+                </ol>
+
+                <hr>
+
+                <h2 id="session-search">会话搜索（Session Search）</h2>
+                <p><code>SessionDB</code> 维护两个 FTS5 虚拟表：</p>
+                <ul>
+                    <li><strong>messages_fts</strong> — 标准 FTS5，支持布尔运算符、短语匹配、前缀搜索</li>
+                    <li><strong>messages_fts_trigram</strong> — Trigram 分词器，专为 CJK 和子串搜索优化</li>
+                </ul>
+                <p>通过 <code>session_search</code> 工具，模型可以自行搜索历史对话，结果作为 tool result 注入。</p>
+
+                <hr>
+
+                <h2 id="security">安全机制</h2>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>层面</th><th>机制</th><th>说明</th></tr>
+                        <tr><td>内容安全</td><td><code>_scan_memory_content()</code></td><td>检测提示注入、数据外泄（curl/wget）、不可见 Unicode</td></tr>
+                        <tr><td>流式隔离</td><td><code>StreamingContextScrubber</code></td><td>状态机跟踪跨 chunk 边界的标签，防止记忆泄露到 UI</td></tr>
+                        <tr><td>并发安全</td><td>临时文件 + 原子重命名</td><td>配合 <code>.lock</code> 文件，避免多线程竞争损坏</td></tr>
+                        <tr><td>用户隔离</td><td>Profile + per-peer</td><td>Gateway 模式下每个用户 ID 映射独立 peer</td></tr>
+                        <tr><td>失败降级</td><td><code>try/except</code> 包裹</td><td>单个提供商失败不阻塞其他提供商或对话</td></tr>
+                    </table>
+                </div>
+
+                <hr>
+
+                <h2 id="performance">性能与成本</h2>
+
+                <h3>基准测试</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>提供商</th><th>LongMemEval</th><th>LoCoMo</th><th>BEAM (1M)</th></tr>
+                        <tr><td>Hindsight</td><td><strong>91.4%</strong> (Gemini-3)</td><td>—</td><td><strong>64.1%</strong></td></tr>
+                        <tr><td>Honcho</td><td>90.4%</td><td><strong>89.9%</strong></td><td>—</td></tr>
+                        <tr><td>Mem0 (2026)</td><td>94.4%</td><td>92.5%</td><td>64.1%</td></tr>
+                        <tr><td>Full-context 基线</td><td>~60-70%</td><td>~60-70%</td><td>无法运行</td></tr>
+                    </table>
+                </div>
+
+                <h3>召回延迟</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>方案</th><th>延迟</th></tr>
+                        <tr><td>纯上下文填充（OpenClaw）</td><td>~19,593 ms</td></tr>
+                        <tr><td>Hermes + 外部记忆</td><td>~113 ms</td></tr>
+                        <tr><td>Holographic（本地）</td><td>亚毫秒级</td></tr>
+                    </table>
+                </div>
+
+                <h3>月度成本</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>提供商</th><th>成本</th></tr>
+                        <tr><td>Holographic / Hindsight 本地 / OpenViking</td><td><strong>$0</strong></td></tr>
+                        <tr><td>Honcho Cloud</td><td>~<strong>$1/月</strong>（$2/百万 token 摄入，召回免费）</td></tr>
+                        <tr><td>Mem0</td><td>免费-$99/月</td></tr>
+                        <tr><td>RetainDB</td><td>$20/月</td></tr>
+                    </table>
+                </div>
+
+                <h3>用户体验变化</h3>
+                <ul>
+                    <li><strong>跨会话连续性</strong>：周一提到的项目，周五新会话还记得</li>
+                    <li><strong>个性化深度</strong>：Agent 记住偏好、风格、工作流，停止重复提问</li>
+                    <li><strong>任务效率</strong>：积累 20+ 技能后，类似任务速度提升 ~40%</li>
+                </ul>
+
+                <hr>
+
+                <h2 id="pollution">FAQ："做菜执念"与语义污染</h2>
+
+                <h3>ChatGPT 为什么会出现这个问题？</h3>
+                <p>根本原因是<strong>向量检索的"虚假相关性"</strong>：</p>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>你的新问题</th><th>被召回的"做菜"记忆</th><th>为什么被召回</th></tr>
+                        <tr><td>"周末有什么安排"</td><td>"红烧肉需要炖1小时"</td><td>都涉及"时间规划"</td></tr>
+                        <tr><td>"推荐个电影"</td><td>"做菜要选好食材"</td><td>都涉及"选择/推荐"</td></tr>
+                        <tr><td>"怎么学编程"</td><td>"做菜需要耐心"</td><td>都涉及"学习过程"</td></tr>
+                    </table>
+                </div>
+                <p>加上 OpenAI 的四个设计缺陷：无差别全量存储、无权重衰减、注入位置在系统提示、用户无法精细控制。</p>
+
+                <h3>Hermes 会不会也这样？</h3>
+                <div class="callout callout-info">
+                    <div class="callout-icon">🔒</div>
+                    <div class="callout-content">
+                        <p><strong>风险存在，但实际概率远低于 ChatGPT。</strong> Hermes 有七层防御机制：</p>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>层</th><th>机制</th><th>作用</th></tr>
+                        <tr><td>1</td><td>内置记忆硬边界</td><td>固定快照，有字符上限，物理上无法被单一话题占据</td></tr>
+                        <tr><td>2</td><td>上下文围栏</td><td><code>&lt;memory-context&gt;</code> + 系统注释"这是参考资料，不是新输入"</td></tr>
+                        <tr><td>3</td><td>按需召回</td><td>每轮独立判断，无关时不返回任何内容</td></tr>
+                        <tr><td>4</td><td>混合检索</td><td>Hindsight 知识图谱 / RetainDB BM25 / Holographic HRR — 非纯向量相似</td></tr>
+                        <tr><td>5</td><td>信任评分</td><td>Holographic 信任评分抑制低置信度记忆；Hindsight reflect 修正过时记忆</td></tr>
+                        <tr><td>6</td><td>流式清理</td><td>StreamingContextScrubber 防止记忆内容泄露到用户可见输出</td></tr>
+                        <tr><td>7</td><td>用户完全可控</td><td>可查看/编辑/删除/切换提供商，不像 ChatGPT 黑盒</td></tr>
+                    </table>
+                </div>
+
+                <h3>抗污染能力对比</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>提供商</th><th>抗污染能力</th><th>原因</th></tr>
+                        <tr><td>Hindsight</td><td>⭐⭐⭐⭐⭐</td><td>知识图谱通过实体关系判断相关性，不是纯语义相似</td></tr>
+                        <tr><td>RetainDB</td><td>⭐⭐⭐⭐☆</td><td>BM25 关键词匹配可过滤虚假语义关联</td></tr>
+                        <tr><td>Holographic</td><td>⭐⭐⭐⭐☆</td><td>HRR 代数 + 信任评分自动抑制噪音</td></tr>
+                        <tr><td>Honcho</td><td>⭐⭐⭐⭐☆</td><td>辩证式建模综合判断，不是简单匹配</td></tr>
+                        <tr><td>Mem0</td><td>⭐⭐⭐☆☆</td><td>依赖向量相似度，相对容易污染</td></tr>
+                    </table>
+                </div>
+
+                <h3>最佳实践</h3>
+                <ol>
+                    <li><strong>选对提供商</strong>：担心漂移选 Hindsight / Holographic，不要选纯向量检索</li>
+                    <li><strong>调低召回频率</strong>：增大 <code>contextCadence</code> 和 <code>dialecticCadence</code></li>
+                    <li><strong>定期审查</strong>：每月查看记忆内容，删除占比过高的单一话题记忆</li>
+                    <li><strong>保守方案</strong>：只用内置记忆 + <code>session_search</code>，显式搜索而非自动注入</li>
+                </ol>
+
+                <hr>
+
+                <h2 id="config">配置参考</h2>
+
+                <h3>一键配置</h3>
+                <pre><code>hermes memory setup      # 交互式选择提供商并配置
+hermes memory status     # 查看当前激活的提供商
+hermes memory off        # 关闭外部提供商</code></pre>
+
+                <h3>config.yaml</h3>
+                <pre><code>memory:
+  memory_enabled: true          # 启用内置 MEMORY.md
+  user_profile_enabled: true    # 启用内置 USER.md
+  provider: "honcho"            # 外部提供商名称（留空=不启用）
+  nudge_interval: 10            # 背景审查间隔轮数</code></pre>
+
+                <h3>各提供商配置文件</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>提供商</th><th>配置文件</th></tr>
+                        <tr><td>Honcho</td><td><code>$HERMES_HOME/honcho.json</code></td></tr>
+                        <tr><td>Mem0</td><td><code>$HERMES_HOME/mem0.json</code></td></tr>
+                        <tr><td>Supermemory</td><td><code>$HERMES_HOME/supermemory.json</code></td></tr>
+                        <tr><td>Hindsight</td><td><code>$HERMES_HOME/hindsight/config.json</code></td></tr>
+                        <tr><td>Holographic</td><td><code>config.yaml → plugins.hermes-memory-store</code></td></tr>
+                        <tr><td>RetainDB</td><td>环境变量 <code>RETAINDB_BASE_URL</code></td></tr>
+                        <tr><td>OpenViking</td><td>环境变量（<code>.env</code> 文件）</td></tr>
+                        <tr><td>ByteRover</td><td>环境变量 <code>BRV_API_KEY</code></td></tr>
+                    </table>
+                </div>
+
+                <h3>关键文件速查</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>文件</th><th>说明</th></tr>
+                        <tr><td><code>agent/memory_provider.py</code></td><td>抽象基类定义</td></tr>
+                        <tr><td><code>agent/memory_manager.py</code></td><td>编排器与上下文围栏</td></tr>
+                        <tr><td><code>agent/agent_init.py</code></td><td>初始化流程</td></tr>
+                        <tr><td><code>agent/conversation_loop.py</code></td><td>每轮同步与注入</td></tr>
+                        <tr><td><code>agent/background_review.py</code></td><td>背景审查/学习循环</td></tr>
+                        <tr><td><code>agent/curator.py</code></td><td>长期策展维护</td></tr>
+                        <tr><td><code>tools/memory_tool.py</code></td><td>内置记忆工具</td></tr>
+                        <tr><td><code>tools/session_search_tool.py</code></td><td>会话搜索工具</td></tr>
+                        <tr><td><code>plugins/memory/</code></td><td>外部提供商插件目录</td></tr>
+                    </table>
+                </div>
+
+                <hr>
+
+                <div class="callout callout-purple">
+                    <div class="callout-icon">📂</div>
+                    <div class="callout-content">
+                        <p><strong>本文合并自三份文档：</strong></p>
+                        <ul style="margin-top: 8px;">
+                            <li><code>docs/memory-architecture.html</code> — 技术架构详解</li>
+                            <li><code>docs/external-memory-providers-explained.html</code> — 通俗解释与选型</li>
+                            <li><code>docs/conversation-summary-memory-providers.html</code> — 对话整理与 FAQ</li>
+                        </ul>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'base',
+            themeVariables: {
+                primaryColor: '#ffffff',
+                primaryTextColor: '#37352f',
+                primaryBorderColor: '#e3e2e0',
+                lineColor: '#9ca3af',
+                secondaryColor: '#f7f6f3',
+                tertiaryColor: '#f0f9ff',
+                fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif'
+            },
+            flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
+            sequence: { useMaxWidth: true, diagramMarginX: 20, diagramMarginY: 20 }
+        });
+
+        const sections = document.querySelectorAll('h2[id], h3[id]');
+        const navLinks = document.querySelectorAll('.sidebar-nav a');
+
+        function onScroll() {
+            let current = '';
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop;
+                if (window.scrollY >= sectionTop - 80) {
+                    current = section.getAttribute('id');
+                }
+            });
+
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === '#' + current) {
+                    link.classList.add('active');
+                }
+            });
+        }
+
+        window.addEventListener('scroll', onScroll);
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const backdrop = document.querySelector('.backdrop');
+            sidebar.classList.toggle('open');
+            backdrop.classList.toggle('show');
+        }
+
+        document.querySelectorAll('.sidebar-nav a').forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 900) {
+                    toggleSidebar();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

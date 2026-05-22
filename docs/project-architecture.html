@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hermes Agent — 项目架构分析</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f7f6f3;
+            --bg-tertiary: #f1f1ef;
+            --text-primary: #37352f;
+            --text-secondary: #6b6b6b;
+            --text-muted: #9ca3af;
+            --border-color: #e3e2e0;
+            --accent-color: #2eaadc;
+            --accent-hover: #1e9ad0;
+            --callout-bg: #f7f6f3;
+            --callout-border: #e3e2e0;
+            --code-bg: #f7f6f3;
+            --sidebar-width: 280px;
+            --header-height: 48px;
+            --shadow-sm: 0 1px 2px rgba(0,0,0,0.04);
+            --shadow-md: 0 4px 12px rgba(0,0,0,0.05);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+            color: var(--text-primary);
+            background: var(--bg-primary);
+            line-height: 1.6;
+            font-size: 15px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .app {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border-color);
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            overflow-y: auto;
+            padding: 24px 16px;
+            z-index: 100;
+            transition: transform 0.3s ease;
+        }
+
+        .sidebar-header {
+            padding: 0 8px 16px;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 16px;
+        }
+
+        .sidebar-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .sidebar-nav {
+            list-style: none;
+        }
+
+        .sidebar-nav li {
+            margin: 2px 0;
+        }
+
+        .sidebar-nav a {
+            display: block;
+            padding: 6px 8px;
+            border-radius: 4px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 14px;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .sidebar-nav a:hover {
+            background: rgba(0,0,0,0.04);
+            color: var(--text-primary);
+        }
+
+        .sidebar-nav a.active {
+            background: rgba(46, 170, 220, 0.1);
+            color: var(--accent-color);
+            font-weight: 500;
+        }
+
+        .sidebar-nav .h1 { padding-left: 8px; font-weight: 500; }
+        .sidebar-nav .h2 { padding-left: 20px; font-size: 13px; }
+        .sidebar-nav .h3 { padding-left: 32px; font-size: 12px; }
+
+        .menu-toggle {
+            display: none;
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 200;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 8px 10px;
+            cursor: pointer;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .menu-toggle svg {
+            width: 18px;
+            height: 18px;
+            stroke: var(--text-primary);
+        }
+
+        .main {
+            margin-left: var(--sidebar-width);
+            flex: 1;
+            min-width: 0;
+        }
+
+        .content {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 60px 48px 120px;
+        }
+
+        h1 {
+            font-size: 40px;
+            font-weight: 700;
+            line-height: 1.2;
+            margin-bottom: 8px;
+            color: var(--text-primary);
+            letter-spacing: -0.02em;
+        }
+
+        h2 {
+            font-size: 28px;
+            font-weight: 600;
+            line-height: 1.3;
+            margin-top: 48px;
+            margin-bottom: 16px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border-color);
+            letter-spacing: -0.01em;
+        }
+
+        h3 {
+            font-size: 20px;
+            font-weight: 600;
+            line-height: 1.4;
+            margin-top: 32px;
+            margin-bottom: 12px;
+        }
+
+        h4 {
+            font-size: 16px;
+            font-weight: 600;
+            margin-top: 24px;
+            margin-bottom: 8px;
+        }
+
+        p {
+            margin-bottom: 12px;
+            line-height: 1.7;
+        }
+
+        a {
+            color: var(--accent-color);
+            text-decoration: none;
+            border-bottom: 1px solid transparent;
+            transition: border-color 0.15s;
+        }
+
+        a:hover {
+            border-bottom-color: var(--accent-color);
+        }
+
+        .page-icon {
+            font-size: 64px;
+            margin-bottom: 16px;
+        }
+
+        .meta {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            color: var(--text-muted);
+            font-size: 14px;
+            margin-bottom: 32px;
+            flex-wrap: wrap;
+        }
+
+        .meta span {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .callout {
+            background: var(--callout-bg);
+            border: 1px solid var(--callout-border);
+            border-radius: 8px;
+            padding: 16px 20px;
+            margin: 20px 0;
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+        }
+
+        .callout-icon {
+            font-size: 20px;
+            line-height: 1;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .callout-content {
+            flex: 1;
+        }
+
+        .callout-content p:last-child {
+            margin-bottom: 0;
+        }
+
+        .callout-info {
+            background: #f0f9ff;
+            border-color: #bae6fd;
+        }
+
+        .callout-warn {
+            background: #fffbeb;
+            border-color: #fcd34d;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+            margin: 20px 0;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        th {
+            background: var(--bg-secondary);
+            font-weight: 600;
+            text-align: left;
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+
+        td {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border-color);
+            vertical-align: top;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr:hover td {
+            background: var(--bg-secondary);
+        }
+
+        code {
+            font-family: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas, monospace;
+            font-size: 13px;
+            background: var(--code-bg);
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #eb5757;
+        }
+
+        pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px 20px;
+            overflow-x: auto;
+            margin: 16px 0;
+        }
+
+        pre code {
+            background: none;
+            padding: 0;
+            color: var(--text-primary);
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        ul, ol {
+            margin: 12px 0;
+            padding-left: 24px;
+        }
+
+        li {
+            margin: 6px 0;
+            line-height: 1.7;
+        }
+
+        .pill {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 500;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            margin: 0 4px 4px 0;
+        }
+
+        .pill-blue { background: #eff6ff; color: #2563eb; }
+        .pill-green { background: #f0fdf4; color: #16a34a; }
+        .pill-purple { background: #faf5ff; color: #9333ea; }
+        .pill-orange { background: #fff7ed; color: #ea580c; }
+
+        hr {
+            border: none;
+            height: 1px;
+            background: var(--border-color);
+            margin: 32px 0;
+        }
+
+        /* Mermaid container styling */
+        .mermaid-container {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 24px;
+            margin: 24px 0;
+            overflow-x: auto;
+        }
+
+        .mermaid {
+            display: flex;
+            justify-content: center;
+        }
+
+        .mermaid svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        .mermaid-caption {
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-top: 12px;
+        }
+
+        @media (max-width: 900px) {
+            .sidebar {
+                transform: translateX(-100%);
+            }
+            .sidebar.open {
+                transform: translateX(0);
+            }
+            .main {
+                margin-left: 0;
+            }
+            .content {
+                padding: 60px 24px 80px;
+            }
+            .menu-toggle {
+                display: block;
+            }
+            h1 { font-size: 32px; }
+            h2 { font-size: 24px; }
+        }
+
+        html {
+            scroll-behavior: smooth;
+            scroll-padding-top: 24px;
+        }
+
+        .backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.3);
+            z-index: 99;
+        }
+        .backdrop.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Toggle menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+    </button>
+
+    <div class="backdrop" onclick="toggleSidebar()"></div>
+
+    <div class="app">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-title">目录</div>
+            </div>
+            <ul class="sidebar-nav">
+                <li><a href="#overview" class="h1 active">项目概览</a></li>
+                <li><a href="#core-engine" class="h1">核心引擎层</a></li>
+                <li><a href="#ui-layer" class="h1">用户界面层</a></li>
+                <li><a href="#tools" class="h1">工具层</a></li>
+                <li><a href="#gateway" class="h1">消息网关层</a></li>
+                <li><a href="#plugins" class="h1">插件系统</a></li>
+                <li><a href="#skills" class="h1">技能系统</a></li>
+                <li><a href="#infra" class="h1">支撑设施</a></li>
+                <li><a href="#dataflow" class="h1">数据流与依赖</a></li>
+                <li><a href="#decisions" class="h1">技术决策</a></li>
+            </ul>
+        </aside>
+
+        <main class="main">
+            <div class="content">
+                <div class="page-icon">🏛️</div>
+                <h1>Hermes Agent 项目架构分析</h1>
+                <div class="meta">
+                    <span>📝 由 Kimi Code 自动生成</span>
+                    <span>📅 2026-05-21</span>
+                    <span>🏷️ v0.14.0</span>
+                    <span>📂 hermes-agent</span>
+                </div>
+
+                <div class="callout callout-info">
+                    <div class="callout-icon">💡</div>
+                    <div class="callout-content">
+                        <p><strong>Hermes Agent</strong> 是 <a href="https://nousresearch.com">Nous Research</a> 构建的<strong>自进化 AI Agent</strong>。核心特点是具备内置学习循环（从经验创建技能、使用中自我改进），支持跨会话记忆与用户建模，并可在多模型、多平台、多终端后端上运行。</p>
+                    </div>
+                </div>
+
+                <hr>
+
+                <h2 id="overview">项目概览</h2>
+
+                <h3>基本信息</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>属性</th><th>值</th></tr>
+                        <tr><td>项目名称</td><td>Hermes Agent</td></tr>
+                        <tr><td>版本</td><td><code>0.14.0</code></td></tr>
+                        <tr><td>开发方</td><td>Nous Research</td></tr>
+                        <tr><td>许可证</td><td>MIT</td></tr>
+                        <tr><td>Python 要求</td><td><code>&gt;= 3.11</code></td></tr>
+                        <tr><td>前端技术栈</td><td>React / Ink (TUI) / TypeScript</td></tr>
+                        <tr><td>核心后端</td><td>Python (同步架构)</td></tr>
+                    </table>
+                </div>
+
+                <h3>核心能力矩阵</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>能力</th><th>说明</th></tr>
+                        <tr><td>🧠 自学习循环</td><td>Agent 从经验创建技能，使用中自我改进，定期自我提示持久化知识</td></tr>
+                        <tr><td>💬 多平台对话</td><td>CLI / TUI / Web / Telegram / Discord / Slack / WhatsApp / Signal 等</td></tr>
+                        <tr><td>🔌 多模型支持</td><td>OpenRouter、Anthropic、OpenAI、Gemini、NVIDIA NIM、Kimi、HuggingFace 等</td></tr>
+                        <tr><td>🖥️ 多终端后端</td><td>Local、Docker、SSH、Modal、Daytona、Singularity、Vercel Sandbox</td></tr>
+                        <tr><td>🧰 工具编排</td><td>40+ 内置工具，自动发现，插件可扩展</td></tr>
+                        <tr><td>⏰ 定时任务</td><td>内置 Cron 调度器，可投递到任意平台</td></tr>
+                        <tr><td>🧩 插件系统</td><td>记忆提供商、模型提供商、上下文引擎、图像生成等可插拔</td></tr>
+                    </table>
+                </div>
+
+                <hr>
+
+                <h2 id="core-engine">核心引擎层（Agent Core）</h2>
+
+                <p>核心引擎是整个系统的"大脑"，位于根目录和 <code>agent/</code> 目录下，负责对话循环、工具调度、状态管理和模型适配。</p>
+
+                <h3>根目录关键文件</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>文件</th><th>行数</th><th>职责</th></tr>
+                        <tr><td><code>run_agent.py</code></td><td>~4,153</td><td><code>AIAgent</code> 类 — 核心对话循环、工具调用、预算跟踪、中断处理</td></tr>
+                        <tr><td><code>cli.py</code></td><td>~14,553</td><td><code>HermesCLI</code> 类 — 交互式 CLI 编排器、命令解析、UI 渲染</td></tr>
+                        <tr><td><code>model_tools.py</code></td><td>~923</td><td>工具编排中心：自动发现、函数调用分发</td></tr>
+                        <tr><td><code>toolsets.py</code></td><td>~866</td><td>工具集定义（如 <code>_HERMES_CORE_TOOLS</code>）</td></tr>
+                        <tr><td><code>batch_runner.py</code></td><td>~1,321</td><td>并行批处理与轨迹生成（训练数据）</td></tr>
+                        <tr><td><code>trajectory_compressor.py</code></td><td>~1,508</td><td>对话轨迹压缩，降低上下文成本</td></tr>
+                        <tr><td><code>hermes_state.py</code></td><td>~3,273</td><td><code>SessionDB</code> — SQLite 会话存储，支持 FTS5 全文搜索</td></tr>
+                        <tr><td><code>hermes_constants.py</code></td><td>~438</td><td>Profile-aware 路径管理（<code>~/.hermes</code>）</td></tr>
+                        <tr><td><code>hermes_logging.py</code></td><td>~389</td><td>日志系统：agent.log / errors.log / gateway.log</td></tr>
+                    </table>
+                </div>
+
+                <h3>agent/ 内部模块</h3>
+                <p><code>agent/</code> 目录包含 Agent 的内部子系统，按功能划分为：</p>
+                <ul>
+                    <li><strong>模型适配器</strong>：Anthropic、Gemini、Bedrock、Azure、Codex Responses 等提供商适配</li>
+                    <li><strong>记忆与上下文</strong>：记忆管理器、上下文压缩器、上下文引擎、引用追踪</li>
+                    <li><strong>运行辅助</strong>：Agent 初始化、运行时辅助函数、异步工具、凭证池</li>
+                    <li><strong>策展与学习</strong>：<code>curator.py</code> — 背景技能维护与自改进</li>
+                    <li><strong>显示与压缩</strong>：KawaiiSpinner、对话压缩、浏览器提供商注册</li>
+                </ul>
+
+                <h4>核心对话循环伪代码</h4>
+                <pre><code>while 未达迭代上限 and 预算未耗尽:
+    response = client.chat.completions.create(
+        model=model, messages=messages, tools=tool_schemas
+    )
+    if response.tool_calls:
+        for tool_call in response.tool_calls:
+            result = handle_function_call(tool_call.name, tool_call.args)
+            messages.append(tool_result_message(result))
+    else:
+        return response.content</code></pre>
+
+                <hr>
+
+                <h2 id="ui-layer">用户界面层（Interfaces）</h2>
+
+                <p>Hermes 提供 <strong>4 种交互入口</strong>，共享同一后端逻辑：</p>
+
+                <h3>界面矩阵</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>入口</th><th>技术栈</th><th>路径</th><th>特点</th></tr>
+                        <tr>
+                            <td><strong>经典 CLI</strong></td>
+                            <td>Python + prompt_toolkit + Rich</td>
+                            <td><code>cli.py</code> / <code>hermes_cli/</code></td>
+                            <td>命令行交互，皮肤引擎支持主题切换</td>
+                        </tr>
+                        <tr>
+                            <td><strong>TUI</strong></td>
+                            <td>Ink (React) + TypeScript ↔ Python JSON-RPC</td>
+                            <td><code>ui-tui/</code> + <code>tui_gateway/</code></td>
+                            <td>终端富文本界面，流式输出，多行编辑</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Web Dashboard</strong></td>
+                            <td>React + xterm.js</td>
+                            <td><code>web/</code></td>
+                            <td><strong>复用 TUI</strong>（PTY + WebSocket），非重写</td>
+                        </tr>
+                        <tr>
+                            <td><strong>IDE 插件</strong></td>
+                            <td>ACP (Agent Client Protocol)</td>
+                            <td><code>acp_adapter/</code></td>
+                            <td>VS Code / Zed / JetBrains 集成</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <h3>hermes_cli/ 子系统</h3>
+                <p>CLI 不仅是交互界面，还承载了配置管理、插件加载、皮肤引擎等功能：</p>
+                <ul>
+                    <li><code>skin_engine.py</code>：数据驱动主题系统（内置 default / ares / mono / slate 主题）</li>
+                    <li><code>commands.py</code>：Slash 命令统一注册中心（一处定义，CLI/Gateway/Telegram/Slack 自动同步）</li>
+                    <li><code>config.py</code>：三层配置加载器（CLI 模式 / 子命令 / Gateway 运行时）</li>
+                    <li><code>plugins.py</code>：通用插件发现与管理</li>
+                </ul>
+
+                <h3>TUI 架构细节</h3>
+                <div class="callout">
+                    <div class="callout-icon">⚠️</div>
+                    <div class="callout-content">
+                        <p><strong>设计约束：</strong>Web Dashboard 不重新实现聊天界面，而是通过 <code>ptyprocess</code> 嵌入真实的 <code>hermes --tui</code>。这意味着任何在 Ink 中新增的 UI 功能都会自动出现在 Dashboard 中。</p>
+                    </div>
+                </div>
+
+                <hr>
+
+                <h2 id="tools">工具层（Tools）</h2>
+
+                <p>工具是 Agent 与外部世界交互的"手脚"。</p>
+
+                <h3>目录结构</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>路径</th><th>内容</th></tr>
+                        <tr><td><code>tools/*.py</code></td><td>40+ 工具实现（文件读写、网络搜索、代码执行、浏览器控制等）</td></tr>
+                        <tr><td><code>tools/registry.py</code></td><td>工具注册中心 — 所有工具文件在导入时调用 <code>registry.register()</code></td></tr>
+                        <tr><td><code>tools/environments/</code></td><td><strong>7 种终端后端</strong>：local、docker、ssh、modal、daytona、singularity、vercel</td></tr>
+                    </table>
+                </div>
+
+                <h3>工具开发规范</h3>
+                <ol>
+                    <li>创建 <code>tools/your_tool.py</code>，实现处理函数并调用 <code>registry.register()</code></li>
+                    <li>在 <code>toolsets.py</code> 中将工具名加入对应工具集（仅注册不加入工具集 = Agent 不可见）</li>
+                    <li>路径引用使用 <code>display_hermes_home()</code> 保证 Profile 感知</li>
+                    <li>状态文件使用 <code>get_hermes_home()</code>，禁止硬编码 <code>~/.hermes</code></li>
+                    <li>所有处理函数必须返回 JSON 字符串</li>
+                </ol>
+
+                <h3>依赖关系链</h3>
+                <pre><code>tools/registry.py  (无依赖，被所有工具文件导入)
+       ↑
+tools/*.py  (各文件调用 registry.register())
+       ↑
+model_tools.py  (导入 registry，触发工具发现)
+       ↑
+run_agent.py, cli.py, batch_runner.py, environments/</code></pre>
+
+                <hr>
+
+                <h2 id="gateway">消息网关层（Gateway）</h2>
+
+                <p>网关让 Agent 能在消息平台上运行，实现"不在电脑前也能对话"。</p>
+
+                <h3>架构</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>组件</th><th>路径</th><th>说明</th></tr>
+                        <tr><td>网关核心</td><td><code>gateway/run.py</code></td><td>网关主进程，会话管理，消息路由</td></tr>
+                        <tr><td>配置模块</td><td><code>gateway/config.py</code></td><td>运行时配置加载</td></tr>
+                        <tr><td>平台适配器</td><td><code>gateway/platforms/</code></td><td>各 IM 平台的 Bot API 适配</td></tr>
+                        <tr><td>钩子系统</td><td><code>gateway/builtin_hooks/</code></td><td>网关级扩展点（当前无内置钩子）</td></tr>
+                    </table>
+                </div>
+
+                <h3>支持的平台</h3>
+                <p>
+                    <span class="pill pill-blue">Telegram</span>
+                    <span class="pill pill-blue">Discord</span>
+                    <span class="pill pill-blue">Slack</span>
+                    <span class="pill pill-blue">WhatsApp</span>
+                    <span class="pill pill-blue">Signal</span>
+                    <span class="pill pill-blue">Matrix</span>
+                    <span class="pill pill-blue">Mattermost</span>
+                    <span class="pill pill-blue">Email</span>
+                    <span class="pill pill-blue">SMS</span>
+                    <span class="pill pill-green">钉钉</span>
+                    <span class="pill pill-green">企业微信</span>
+                    <span class="pill pill-green">飞书</span>
+                    <span class="pill pill-green">QQ Bot</span>
+                    <span class="pill pill-purple">BlueBubbles</span>
+                    <span class="pill pill-purple">Home Assistant</span>
+                    <span class="pill pill-purple">Webhook</span>
+                    <span class="pill pill-orange">API Server</span>
+                </p>
+
+                <hr>
+
+                <h2 id="plugins">插件系统（Plugins）</h2>
+
+                <p>Hermes 采用多表面插件架构，不同类型插件有独立的发现机制和生命周期。</p>
+
+                <h3>插件类型</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>类型</th><th>路径</th><th>说明</th></tr>
+                        <tr><td>通用插件</td><td><code>plugins/&lt;name&gt;/</code></td><td>生命周期钩子、自定义工具、CLI 子命令</td></tr>
+                        <tr><td>记忆提供商</td><td><code>plugins/memory/&lt;name&gt;/</code></td><td>Honcho、mem0、supermemory 等（<strong>已关闭新增</strong>）</td></tr>
+                        <tr><td>模型提供商</td><td><code>plugins/model-providers/&lt;name&gt;/</code></td><td>OpenRouter、Anthropic、GMI、DeepSeek、NVIDIA 等</td></tr>
+                        <tr><td>上下文引擎</td><td><code>plugins/context_engine/</code></td><td>可插拔上下文管理策略</td></tr>
+                        <tr><td>图像生成</td><td><code>plugins/image_gen/</code></td><td>图像生成提供商接入</td></tr>
+                        <tr><td>其他</td><td><code>plugins/kanban/</code> 等</td><td>看板、成就系统、磁盘清理等</td></tr>
+                    </table>
+                </div>
+
+                <h3>关键政策</h3>
+                <div class="callout callout-warn">
+                    <div class="callout-icon">📌</div>
+                    <div class="callout-content">
+                        <p><strong>封闭新增政策（2026-05）：</strong> 内置记忆提供商目录已关闭，新的记忆后端必须以独立插件仓库形式发布，通过 <code>~/.hermes/plugins/</code> 或 pip entry points 安装。PR 中新增 <code>plugins/memory/&lt;name&gt;/</code> 目录将被关闭。</p>
+                    </div>
+                </div>
+
+                <h3>模型提供商发现顺序</h3>
+                <ol>
+                    <li>内置：<code>&lt;repo&gt;/plugins/model-providers/&lt;name&gt;/</code></li>
+                    <li>用户：<code>$HERMES_HOME/plugins/model-providers/&lt;name&gt;/</code></li>
+                    <li>遗留兼容：<code>&lt;repo&gt;/providers/&lt;name&gt;.py</code></li>
+                </ol>
+                <p>同名插件遵循<strong>后写者优先</strong>原则，允许用户覆盖内置提供商。</p>
+
+                <hr>
+
+                <h2 id="skills">技能系统（Skills）</h2>
+
+                <p>技能是 Agent 的<strong>程序性记忆</strong>——将复杂任务的执行模式沉淀为可复用模块。</p>
+
+                <h3>技能目录</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>目录</th><th>说明</th></tr>
+                        <tr><td><code>skills/</code></td><td><strong>内置技能</strong>，按类别组织（github、devops、mlops、research、media 等），默认加载</td></tr>
+                        <tr><td><code>optional-skills/</code></td><td><strong>可选技能</strong>，较重或较冷门，需显式安装：<code>hermes skills install official/&lt;cat&gt;/&lt;skill&gt;</code></td></tr>
+                    </table>
+                </div>
+
+                <h3>技能标准（SKILL.md）</h3>
+                <p>每个技能目录必须包含 <code>SKILL.md</code>，采用标准前 matter：</p>
+                <ul>
+                    <li><code>name</code>、<code>description</code>（≤60 字符）、<code>version</code>、<code>author</code>、<code>license</code></li>
+                    <li><code>platforms</code>：OS 平台限制（如 <code>[macos]</code>、<code>[linux, macos]</code>）</li>
+                    <li><code>metadata.hermes.*</code>：tags、category、related_skills、config</li>
+                </ul>
+
+                <h3>技能内容规范</h3>
+                <div class="callout">
+                    <div class="callout-icon">📝</div>
+                    <div class="callout-content">
+                        <p>技能正文需遵循现代章节顺序：<code>## When to Use</code> → <code>## Prerequisites</code> → <code>## How to Run</code> → <code>## Quick Reference</code> → <code>## Procedure</code> → <code>## Pitfalls</code> → <code>## Verification</code>。脚本放入 <code>scripts/</code>，参考资料放入 <code>references/</code>，模板放入 <code>templates/</code>。</p>
+                    </div>
+                </div>
+
+                <hr>
+
+                <h2 id="infra">支撑设施</h2>
+
+                <h3>各目录职责</h3>
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>目录</th><th>职责</th></tr>
+                        <tr><td><code>cron/</code></td><td>内置定时任务调度器（croniter），支持自然语言定时任务</td></tr>
+                        <tr><td><code>tests/</code></td><td>测试套件：~17k 测试，~900 文件，覆盖 ACP、Agent、CLI、Gateway、插件等</td></tr>
+                        <tr><td><code>website/</code></td><td>Docusaurus 文档站点（<a href="https://hermes-agent.nousresearch.com">hermes-agent.nousresearch.com</a>）</td></tr>
+                        <tr><td><code>locales/</code></td><td>i18n 国际化 YAML（af, de, en, es, fr, ga, hu, it, ja, ko 等）</td></tr>
+                        <tr><td><code>scripts/</code></td><td>安装脚本、测试脚本、构建脚本、发布脚本</td></tr>
+                        <tr><td><code>docker/</code></td><td>Docker 部署配置与入口脚本</td></tr>
+                        <tr><td><code>nix/</code></td><td>Nix 包管理、NixOS 模块、开发 Shell</td></tr>
+                        <tr><td><code>packaging/homebrew/</code></td><td>Homebrew 公式与打包</td></tr>
+                        <tr><td><code>providers/</code></td><td>提供商抽象基类（<code>base.py</code>）</td></tr>
+                    </table>
+                </div>
+
+                <hr>
+
+                <h2 id="dataflow">数据流与依赖关系</h2>
+
+                <h3>整体数据流</h3>
+                <div class="mermaid-container">
+                    <div class="mermaid">
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#ffffff', 'primaryTextColor': '#37352f', 'primaryBorderColor': '#e3e2e0', 'lineColor': '#9ca3af', 'secondaryColor': '#f7f6f3', 'tertiaryColor': '#f0f9ff', 'fontFamily': '-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, PingFang SC, Microsoft YaHei, sans-serif'}}}%%
+flowchart TB
+    subgraph Users["用户输入层"]
+        U1[CLI 终端]
+        U2[TUI 界面]
+        U3[Web Dashboard]
+        U4[Telegram Bot]
+        U5[Discord Bot]
+        U6[Slack Bot]
+    end
+
+    subgraph Entry["入口适配层"]
+        E1[cli.py]
+        E2[ui-tui + tui_gateway]
+        E3[web/ + PTY Bridge]
+        E4[gateway/platforms/]
+    end
+
+    subgraph Core["核心引擎层"]
+        C1[AIAgent<br/>run_agent.py]
+        C2[model_tools.py]
+        C3[SessionDB<br/>hermes_state.py]
+    end
+
+    subgraph Tooling["工具执行层"]
+        T1[tools/*.py]
+        T2[registry.py]
+        T3[environments/]
+    end
+
+    subgraph Backends["终端后端"]
+        B1[Local Shell]
+        B2[Docker]
+        B3[SSH]
+        B4[Modal / Daytona]
+    end
+
+    U1 --> E1
+    U2 --> E2
+    U3 --> E3
+    U4 --> E4
+    U5 --> E4
+    U6 --> E4
+
+    E1 --> C1
+    E2 --> C1
+    E3 --> C1
+    E4 --> C1
+
+    C1 <---> C2
+    C1 <---> C3
+
+    C2 --> T2
+    T2 --> T1
+    T1 --> T3
+    T3 --> B1
+    T3 --> B2
+    T3 --> B3
+    T3 --> B4
+
+    style Users fill:#faf5ff,stroke:#9333ea,stroke-width:1px
+    style Entry fill:#eff6ff,stroke:#2563eb,stroke-width:1px
+    style Core fill:#fff7ed,stroke:#ea580c,stroke-width:2px
+    style Tooling fill:#f0fdf4,stroke:#16a34a,stroke-width:1px
+    style Backends fill:#f7f6f3,stroke:#6b6b6b,stroke-width:1px
+                    </div>
+                    <div class="mermaid-caption">图 1：Hermes Agent 端到端数据流</div>
+                </div>
+
+                <h3>模块依赖层次</h3>
+                <div class="mermaid-container">
+                    <div class="mermaid">
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#ffffff', 'primaryTextColor': '#37352f', 'primaryBorderColor': '#e3e2e0', 'lineColor': '#9ca3af', 'secondaryColor': '#f7f6f3', 'tertiaryColor': '#f0f9ff', 'fontFamily': '-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, PingFang SC, Microsoft YaHei, sans-serif'}}}%%
+flowchart BT
+    subgraph L4["L4: 应用层"]
+        A1[run_agent.py]
+        A2[cli.py]
+        A3[batch_runner.py]
+        A4[gateway/run.py]
+    end
+
+    subgraph L3["L3: 编排层"]
+        O1[model_tools.py]
+    end
+
+    subgraph L2["L2: 工具层"]
+        T1[tools/file_tools.py]
+        T2[tools/web_tools.py]
+        T3[tools/terminal_tool.py]
+        T4[...]
+    end
+
+    subgraph L1["L1: 注册中心"]
+        R1[tools/registry.py]
+    end
+
+    A1 --> O1
+    A2 --> O1
+    A3 --> O1
+    A4 --> O1
+
+    O1 --> R1
+    T1 --> R1
+    T2 --> R1
+    T3 --> R1
+    T4 --> R1
+
+    style L1 fill:#fef2f2,stroke:#dc2626,stroke-width:2px
+    style L2 fill:#f0fdf4,stroke:#16a34a,stroke-width:1px
+    style L3 fill:#eff6ff,stroke:#2563eb,stroke-width:1px
+    style L4 fill:#fff7ed,stroke:#ea580c,stroke-width:1px
+                    </div>
+                    <div class="mermaid-caption">图 2：工具系统依赖层次（自底向上）</div>
+                </div>
+
+                <h3>TUI 进程模型</h3>
+                <div class="mermaid-container">
+                    <div class="mermaid">
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#ffffff', 'primaryTextColor': '#37352f', 'primaryBorderColor': '#e3e2e0', 'lineColor': '#9ca3af', 'secondaryColor': '#f7f6f3', 'tertiaryColor': '#f0f9ff', 'fontFamily': '-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, PingFang SC, Microsoft YaHei, sans-serif'}}}%%
+sequenceDiagram
+    actor User
+    participant Ink as Ink (Node/React)
+    participant TG as tui_gateway
+    participant Agent as AIAgent
+    participant Tools as Tools
+
+    User->>Ink: 输入消息 /slash 命令
+    Ink->>TG: JSON-RPC: prompt.submit
+    TG->>Agent: run_conversation()
+    Agent->>Agent: LLM API 调用
+    Agent-->>TG: 流式增量响应
+    TG-->>Ink: message.delta
+    Ink-->>User: 实时渲染文本
+
+    Agent->>Tools: 工具调用请求
+    Tools-->>Agent: 执行结果 JSON
+    Agent-->>TG: tool.complete
+    TG-->>Ink: 工具状态更新
+    Ink-->>User: 显示工具执行结果
+
+    Agent-->>TG: 最终响应
+    TG-->>Ink: message.complete
+    Ink-->>User: 完成渲染
+                    </div>
+                    <div class="mermaid-caption">图 3：TUI 前后端交互时序</div>
+                </div>
+
+                <hr>
+
+                <h2 id="decisions">关键技术决策</h2>
+
+                <div class="table-wrapper">
+                    <table>
+                        <tr><th>方面</th><th>决策</th><th>理由</th></tr>
+                        <tr>
+                            <td><strong>依赖版本控制</strong></td>
+                            <td>核心依赖 <code>==exact-pin</code>，拒绝范围依赖</td>
+                            <td>防御供应链攻击（如 2026-05 mistralai 被隔离事件）</td>
+                        </tr>
+                        <tr>
+                            <td><strong>LLM 接口标准</strong></td>
+                            <td>OpenAI API 格式为主</td>
+                            <td>通过适配器层兼容 Anthropic、Gemini、Bedrock 等差异</td>
+                        </tr>
+                        <tr>
+                            <td><strong>状态存储</strong></td>
+                            <td>SQLite + FTS5</td>
+                            <td>零外部依赖，支持全文搜索，Profile-aware 隔离</td>
+                        </tr>
+                        <tr>
+                            <td><strong>配置分离</strong></td>
+                            <td><code>config.yaml</code>（非密钥）+ <code>.env</code>（密钥-only）</td>
+                            <td>安全隔离，避免密钥误入版本控制</td>
+                        </tr>
+                        <tr>
+                            <td><strong>TUI 架构</strong></td>
+                            <td>TS 前端（Ink）+ Python 后端（JSON-RPC over stdio）</td>
+                            <td>TypeScript 负责渲染，Python 负责业务逻辑</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Web Dashboard</strong></td>
+                            <td>嵌入 TUI（PTY），不重建聊天界面</td>
+                            <td>一套代码，多处复用；新 Ink 功能自动出现在 Web</td>
+                        </tr>
+                        <tr>
+                            <td><strong>命令注册</strong></td>
+                            <td>中央注册表 <code>CommandDef</code></td>
+                            <td>一处定义，CLI/Gateway/Telegram/Slack/Autocomplete 自动同步</td>
+                        </tr>
+                    </table>
+                </div>
+
+                <hr>
+
+                <div class="callout callout-info">
+                    <div class="callout-icon">🔗</div>
+                    <div class="callout-content">
+                        <p><strong>参考文档：</strong></p>
+                        <ul style="margin-top: 8px;">
+                            <li>官方文档：<a href="https://hermes-agent.nousresearch.com/docs/">hermes-agent.nousresearch.com/docs</a></li>
+                            <li>Discord 社区：<a href="https://discord.gg/NousResearch">discord.gg/NousResearch</a></li>
+                            <li>Skills Hub：<a href="https://agentskills.io">agentskills.io</a></li>
+                            <li>源码：<a href="https://github.com/NousResearch/hermes-agent">github.com/NousResearch/hermes-agent</a></li>
+                        </ul>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'base',
+            themeVariables: {
+                primaryColor: '#ffffff',
+                primaryTextColor: '#37352f',
+                primaryBorderColor: '#e3e2e0',
+                lineColor: '#9ca3af',
+                secondaryColor: '#f7f6f3',
+                tertiaryColor: '#f0f9ff',
+                fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif'
+            },
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis'
+            },
+            sequence: {
+                useMaxWidth: true,
+                diagramMarginX: 20,
+                diagramMarginY: 20
+            }
+        });
+
+        // Active nav highlighting on scroll
+        const sections = document.querySelectorAll('h2[id], h3[id]');
+        const navLinks = document.querySelectorAll('.sidebar-nav a');
+
+        function onScroll() {
+            let current = '';
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop;
+                if (window.scrollY >= sectionTop - 80) {
+                    current = section.getAttribute('id');
+                }
+            });
+
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === '#' + current) {
+                    link.classList.add('active');
+                }
+            });
+        }
+
+        window.addEventListener('scroll', onScroll);
+
+        // Mobile sidebar toggle
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const backdrop = document.querySelector('.backdrop');
+            sidebar.classList.toggle('open');
+            backdrop.classList.toggle('show');
+        }
+
+        // Close sidebar when clicking a link on mobile
+        document.querySelectorAll('.sidebar-nav a').forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 900) {
+                    toggleSidebar();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
